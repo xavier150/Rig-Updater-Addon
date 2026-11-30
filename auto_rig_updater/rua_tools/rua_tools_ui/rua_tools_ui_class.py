@@ -7,8 +7,7 @@
 #  https://github.com/xavier150/Rig-Updater-Addon
 # ----------------------------------------------
 
-import json
-from typing import TYPE_CHECKING, Set
+from typing import TYPE_CHECKING, List, Set, Tuple
 
 import bpy
 
@@ -20,23 +19,31 @@ from ... import rua_action
 from ... import rua_armature
 
 _RELEVANT_SEARCHES = (
-    ("matching_slot_actions",),
-    ("matching_fcurve_actions",),
-    ("matching_slot_or_fcurve_actions",),
-    ("matching_slot_actions", "matching_fcurve_actions"),
-)
-_PREVIEW_SEARCHES = (
-    ("all_actions",), ("used_actions",), *_RELEVANT_SEARCHES,
-    *(("used_actions", *searches) for searches in _RELEVANT_SEARCHES),
+    ("matching_slot_actions", "Matching Slot Actions"),
+    ("matching_fcurve_actions", "Matching Fcurve Actions"),
+    ("matching_slot_or_fcurve_actions", "Matching Slot Or Fcurve Actions"),
 )
 
 
-def _print_action_search(armature: bpy.types.Object) -> None:
-    print(f'[Rig Updater] Action search preview for armature "{armature.name}":')
-    for searches in _PREVIEW_SEARCHES:
-        print(f"{json.dumps(searches)}:")
-        for action in rua_action.rua_action_utils.get_actions_for_search(armature, list(searches)):
+def _print_action_search(armatures: List[bpy.types.Object]) -> None:
+    separator = "---------------------"
+    print(separator)
+    for armature in armatures:
+        print(f"### {armature.name} [RIG]")
+        for search, label in _RELEVANT_SEARCHES:
+            print(f"{label}:")
+            for action in rua_action.rua_action_utils.get_actions_for_search(armature, [search]):
+                print(f"- {action.name}")
+        print("Used Actions:")
+        for action in rua_action.rua_action_utils.get_actions_for_search(armature, ["used_actions"]):
             print(f"- {action.name}")
+
+    print("### Scene")
+    print("All Actions:")
+    for action in bpy.data.actions:
+        if action.library is None:
+            print(f"- {action.name}")
+    print(separator)
 
 
 class RUA_OT_PreviewActionSearch(bpy.types.Operator):
@@ -53,7 +60,7 @@ class RUA_OT_PreviewActionSearch(bpy.types.Operator):
         if armature is None:
             raise RuntimeError("Target armature resolution returned no object.")
 
-        _print_action_search(armature)
+        _print_action_search([armature])
         self.report({'INFO'}, "Action search preview printed to the system console.")
         return {'FINISHED'}
 
@@ -74,8 +81,7 @@ class RUA_OT_PreviewActionSearchAll(bpy.types.Operator):
             self.report({'WARNING'}, message)
             return {'CANCELLED'}
 
-        for armature in armatures:
-            _print_action_search(armature)
+        _print_action_search(armatures)
         self.report({'INFO'}, "Action search previews printed to the system console.")
         return {'FINISHED'}
 
