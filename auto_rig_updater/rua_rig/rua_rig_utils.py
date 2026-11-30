@@ -8,6 +8,34 @@ from .. import bbpl
 from .. import rua_json_utils
 from . import rua_rig_type
 
+ACTION_SEARCHES = (
+    "all_actions", "used_actions", "matching_slot_actions",
+    "matching_fcurve_actions", "matching_slot_or_fcurve_actions",
+)
+
+
+def parse_action_searchs(value: object, location: str) -> List[str]:
+    items = rua_json_utils.require_list(value, location)
+    if not items:
+        raise ValueError(f"{location}: expected a non-empty list.")
+    searches: List[str] = []
+    for index, item in enumerate(items):
+        if not isinstance(item, str) or item not in ACTION_SEARCHES:
+            raise ValueError(f"{location}[{index}]: expected one of {', '.join(ACTION_SEARCHES)}.")
+        if item in searches:
+            raise ValueError(f"{location}[{index}]: duplicate action search '{item}'.")
+        searches.append(item)
+    if "all_actions" in searches and len(searches) != 1:
+        raise ValueError(f"{location}: 'all_actions' cannot be combined with other options.")
+    if "matching_slot_or_fcurve_actions" in searches and (
+        "matching_slot_actions" in searches or "matching_fcurve_actions" in searches
+    ):
+        raise ValueError(
+            f"{location}: 'matching_slot_or_fcurve_actions' cannot be combined with "
+            "'matching_slot_actions' or 'matching_fcurve_actions'."
+        )
+    return searches
+
 
 def _parse_rig_operation(item: object, location: str) -> rua_rig_type.RigControllerReplaceOperation:
     operation = rua_json_utils.require_dict(item, location, {"old", "new", "conflit_resolution"})
@@ -30,28 +58,18 @@ def load_rig_controllers_backward_compatibility(filepath: str) -> rua_rig_type.R
             "replace_bone_operations", "remove_bone_operations",
             "remove_starting_channel_operations", "remove_deform_bones",
         }
-        keys = {"description", "action_search"}
+        keys = {"description", "action_searchs"}
         if isinstance(item, dict):
-            if "action_search" not in item:
+            if "action_searchs" not in item:
                 raise ValueError(
-                    f"{location}.action_search: required; expected all_actions, used_actions, "
-                    "revelant_actions, or revelant_and_used_actions."
+                    f"{location}.action_searchs: required; expected a non-empty list."
                 )
             keys.update(key for key in optional_keys if key in item)
         task = rua_json_utils.require_dict(cast(object, item), location, keys)
         description = task["description"]
         if not isinstance(description, str):
             raise ValueError(f"{location}.description: expected a string.")
-        search = task["action_search"]
-        if not isinstance(search, str) or search not in (
-            "all_actions", "all_action", "used_actions", "revelant_actions", "revelant_and_used_actions",
-        ):
-            raise ValueError(
-                f"{location}.action_search: expected all_actions, used_actions, "
-                "revelant_actions, or revelant_and_used_actions."
-            )
-        if search == "all_action":
-            search = "all_actions"
+        searches = parse_action_searchs(task["action_searchs"], f"{location}.action_searchs")
         sections: List[Union[
             rua_rig_type.ReplaceSection, rua_rig_type.RemoveSection,
             rua_rig_type.RemoveStartingChannelSection, rua_rig_type.RemoveDeformBonesSection,
@@ -76,5 +94,5 @@ def load_rig_controllers_backward_compatibility(filepath: str) -> rua_rig_type.R
                     raise ValueError(f"{location}.remove_deform_bones: expected a boolean.")
                 if value:
                     sections.append(rua_rig_type.RemoveDeformBonesSection())
-        tasks.append(rua_rig_type.RigControllerUpdateTask(description, sections, search))
+        tasks.append(rua_rig_type.RigControllerUpdateTask(description, sections, searches))
     return rua_rig_type.RigControllersBackwardCompatibility(tasks)

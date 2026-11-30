@@ -71,7 +71,7 @@ Check meshes weights related to an armature and display the results in the syste
 In **3D View > Sidebar > Rig Updater > Tools > Preview**, use
 `Action Search (Active)` for the active armature or `Action Search (All)` for
 every armature in the scene. The buttons print the local actions selected by each
-`action_search` mode to Blender's system console. They do not change actions and
+`action_searchs` combination to Blender's system console. They do not change actions and
 do not require a JSON configuration.
 
 # Configuration JSON
@@ -228,12 +228,12 @@ matching is case-sensitive.
 ## Rig Controllers JSON
 
 The file requires an `update_tasks` array. Each task needs a `description` and
-an `action_search` value.
+an `action_searchs` list.
 
 | Parameter | Values | Description |
 |---|---|---|
 | `description` | String (required) | Short note for the task. |
-| `action_search` | `all_actions`, `used_actions`, `revelant_actions`, `revelant_and_used_actions` (required) | Select actions to update or check. `all_action` is also accepted. |
+| `action_searchs` | Non-empty array of options below (required) | Select actions to update or check. |
 | `replace_channel_operations` | Array (optional) of `{old: [paths], new: path, conflit_resolution: value}` | Replace full animation data paths. |
 | `remove_channel_operations` | Array (optional) of `{old: [paths]}` | Remove full animation data paths. |
 | `replace_bone_operations` | Array (optional) of `{old: [names], new: name, conflit_resolution: value}` | Rename bones and their animation channels. |
@@ -241,14 +241,36 @@ an `action_search` value.
 | `remove_starting_channel_operations` | Array (optional) of `{starts_with: [prefixes]}` | Remove channels by data-path prefix. |
 | `remove_deform_bones` | `true` / `false` (optional; default `false`) | Remove channels for deform bones on the target armature. |
 
-`action_search` options:
+`action_searchs` options:
 
 | Value | Description |
 |---|---|
 | `all_actions` | All local actions in the file. |
-| `used_actions` | The armature's active action and NLA actions. |
-| `revelant_actions` | Local actions with matching armature bones and slots. |
-| `revelant_and_used_actions` | Union of relevant and used local actions, without duplicates. |
+| `used_actions` | The armature's active action and NLA actions, including nested META strips. |
+| `matching_slot_actions` | Actions with the armature's last-used slot identifier. |
+| `matching_fcurve_actions` | Actions with a curve targeting an existing armature bone in any slot. |
+| `matching_slot_or_fcurve_actions` | Actions matching either of the preceding criteria. |
+
+Combine `matching_slot_actions` and `matching_fcurve_actions` to require both:
+the matching slot must contain a curve targeting an existing armature bone. Add
+`used_actions` to include used actions as well, without duplicates:
+
+```json
+"action_searchs": ["used_actions", "matching_slot_actions", "matching_fcurve_actions"]
+```
+
+An empty list, duplicate options, `all_actions` combined with another option,
+or `matching_slot_or_fcurve_actions` combined with either individual matching
+option is invalid.
+
+Bone names and slot identifiers are case-sensitive. A matching slot can select
+actions with no matching bones; review the action search preview before updating.
+Before Blender 4.4 actions have no slots: `matching_slot_actions` selects none,
+while the other matching combinations use the bone curve criterion.
+
+Replace the old `action_search` string with an `action_searchs` list.
+For example, `used_and_matching_slot_or_fcurve_actions` becomes
+`["used_actions", "matching_slot_or_fcurve_actions"]`.
 
 Updates apply each task to its selected local actions; checks inspect their
 union.
@@ -267,7 +289,7 @@ Example:
   "update_tasks": [
     {
       "description": "Remove animation channels for internal bones.",
-      "action_search": "revelant_actions",
+      "action_searchs": ["matching_slot_actions", "matching_fcurve_actions"],
       "remove_starting_channel_operations": [
         {"starts_with": ["pose.bones[\"rp_"]},
         {"starts_with": ["pose.bones[\"rlp_"]}
@@ -275,12 +297,12 @@ Example:
     },
     {
       "description": "Remove all deform bones that should not be animated. (Switch to true if your seperate deform bones from control bones)",
-      "action_search": "revelant_actions",
+      "action_searchs": ["matching_slot_actions", "matching_fcurve_actions"],
       "remove_deform_bones": false
     },
     {
       "description": "Update left-hand controllers.",
-      "action_search": "revelant_actions",
+      "action_searchs": ["matching_slot_actions", "matching_fcurve_actions"],
       "replace_channel_operations": [
         {"old": ["pose.bones[\"Ik_Hand_L\"][\"IkBlend\"]"], "new": "pose.bones[\"ik_hand_l\"][\"ik_blend\"]", "conflit_resolution": "remove_old"}
       ],

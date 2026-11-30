@@ -37,23 +37,33 @@ def load_armature_configuration(
     return rua_rig.rua_rig_utils.load_rig_controllers_backward_compatibility(filepath), None
 
 
-def get_actions_for_search(armature: Optional[bpy.types.Object], action_search: str) -> List[bpy.types.Action]:
-    if action_search == "all_actions":
+def get_actions_for_search(armature: Optional[bpy.types.Object], action_searchs: List[str]) -> List[bpy.types.Action]:
+    searches = rua_rig.rua_rig_utils.parse_action_searchs(action_searchs, "action_searchs")
+    if "all_actions" in searches:
         actions = list(bpy.data.actions)
     else:
         if armature is None or not isinstance(armature.data, bpy.types.Armature):
-            raise ValueError(f"An armature is required for action search '{action_search}'.")
-        if action_search == "used_actions":
-            actions = bbpl.action.action_utils.get_used_actions(armature)
-        elif action_search == "revelant_actions":
-            actions = bbpl.action.action_utils.get_relevant_actions([armature])
-        elif action_search == "revelant_and_used_actions":
-            actions = bbpl.action.action_utils.get_relevant_actions([armature])
-            for action in bbpl.action.action_utils.get_used_actions(armature):
-                if action not in actions:
-                    actions.append(action)
+            raise ValueError(f"An armature is required for action search {searches!r}.")
+        slot = "matching_slot_actions" in searches
+        fcurve = "matching_fcurve_actions" in searches
+        match_type = bbpl.action.action_utils.RelevantActionMatch
+        if "matching_slot_or_fcurve_actions" in searches:
+            match = match_type.SLOT_OR_FCURVE
+        elif slot and fcurve:
+            match = match_type.SLOT_AND_FCURVE
+        elif slot:
+            match = match_type.SLOT
+        elif fcurve:
+            match = match_type.FCURVE
         else:
-            raise ValueError(f"Unknown action search: {action_search!r}.")
+            match = None
+
+        if match is None:
+            actions = bbpl.action.action_utils.get_used_actions([armature])
+        elif "used_actions" in searches:
+            actions = bbpl.action.action_utils.get_used_and_relevant_actions([armature], match)
+        else:
+            actions = bbpl.action.action_utils.get_relevant_actions([armature], match)
     return [action for action in actions if action.library is None]
 
 
@@ -62,7 +72,7 @@ def get_configured_actions(
 ) -> List[bpy.types.Action]:
     actions: List[bpy.types.Action] = []
     for task in configuration.update_tasks:
-        for action in get_actions_for_search(armature, task.action_search):
+        for action in get_actions_for_search(armature, task.action_searchs):
             if action not in actions:
                 actions.append(action)
     return actions
@@ -135,7 +145,7 @@ def update_action_backward_compatibility(
     rig_updater.print_log = print_log
 
     task_actions = [
-        (task, get_actions_for_search(armature, task.action_search))
+        (task, get_actions_for_search(armature, task.action_searchs))
         for task in configuration.update_tasks
     ]
     print("Starting action update backward compatibility...")

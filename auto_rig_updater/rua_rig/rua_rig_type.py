@@ -46,7 +46,7 @@ class RigControllerUpdateTask:
     sections: List[Union[
         ReplaceSection, RemoveSection, RemoveStartingChannelSection, RemoveDeformBonesSection,
     ]]
-    action_search: str
+    action_searchs: List[str]
 
 
 @dataclasses.dataclass(frozen=True)

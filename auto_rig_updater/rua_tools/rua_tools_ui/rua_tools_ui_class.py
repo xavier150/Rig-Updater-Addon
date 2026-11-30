@@ -7,6 +7,7 @@
 #  https://github.com/xavier150/Rig-Updater-Addon
 # ----------------------------------------------
 
+import json
 from typing import TYPE_CHECKING, Set
 
 import bpy
@@ -18,12 +19,23 @@ from ... import bpl
 from ... import rua_action
 from ... import rua_armature
 
+_RELEVANT_SEARCHES = (
+    ("matching_slot_actions",),
+    ("matching_fcurve_actions",),
+    ("matching_slot_or_fcurve_actions",),
+    ("matching_slot_actions", "matching_fcurve_actions"),
+)
+_PREVIEW_SEARCHES = (
+    ("all_actions",), ("used_actions",), *_RELEVANT_SEARCHES,
+    *(("used_actions", *searches) for searches in _RELEVANT_SEARCHES),
+)
+
 
 def _print_action_search(armature: bpy.types.Object) -> None:
     print(f'[Rig Updater] Action search preview for armature "{armature.name}":')
-    for search in ("all_actions", "used_actions", "revelant_actions", "revelant_and_used_actions"):
-        print(f"{search}:")
-        for action in rua_action.rua_action_utils.get_actions_for_search(armature, search):
+    for searches in _PREVIEW_SEARCHES:
+        print(f"{json.dumps(searches)}:")
+        for action in rua_action.rua_action_utils.get_actions_for_search(armature, list(searches)):
             print(f"- {action.name}")
 
 
