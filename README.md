@@ -235,7 +235,7 @@ an `action_searchs` list.
 |---|---|---|
 | `description` | String (required) | Short note for the task. |
 | `action_searchs` | Non-empty array of options below (required) | Select actions to update or check. |
-| `replace_channel_operations` | Array (optional) of `{old: [paths], new: path, conflit_resolution: value}` | Replace full animation data paths. |
+| `replace_channel_operations` | Array (optional) of `{old: [paths], new: path, conflit_resolution: value, old_array_index: index, new_array_index: index}` | Replace full animation data paths. Both array indices are optional non-negative integers and must be specified together. |
 | `remove_channel_operations` | Array (optional) of `{old: [paths]}` | Remove full animation data paths. |
 | `replace_bone_operations` | Array (optional) of `{old: [names], new: name, conflit_resolution: value}` | Rename bones and their animation channels. |
 | `remove_bone_operations` | Array (optional) of `{old: [names]}` | Remove channels for named bones. |
@@ -305,7 +305,9 @@ Example:
       "description": "Update left-hand controllers.",
       "action_searchs": ["matching_slot_actions", "matching_fcurve_actions"],
       "replace_channel_operations": [
-        {"old": ["pose.bones[\"Ik_Hand_L\"][\"IkBlend\"]"], "new": "pose.bones[\"ik_hand_l\"][\"ik_blend\"]", "conflit_resolution": "remove_old"}
+        {"old": ["pose.bones[\"Ik_Hand_L\"][\"IkBlend\"]"], "new": "pose.bones[\"ik_hand_l\"][\"ik_blend\"]", "conflit_resolution": "remove_old"},
+        {"old": ["pose.bones[\"Ik_Hand_L\"].rotation_euler"], "new": "pose.bones[\"ik_hand_l\"].rotation_euler", "old_array_index": 0, "new_array_index": 1, "conflit_resolution": "remove_old"},
+        {"old": ["pose.bones[\"Ik_Hand_L\"].rotation_euler"], "new": "pose.bones[\"ik_hand_l\"].rotation_euler", "old_array_index": 1, "new_array_index": 0, "conflit_resolution": "remove_old"}
       ],
       "remove_channel_operations": [
         {"old": ["pose.bones[\"Ik_Hand_L\"][\"old_property\"]"]}
