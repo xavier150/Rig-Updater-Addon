@@ -185,6 +185,8 @@ def update_action_backward_compatibility(
                             action, old_paths, new_path,
                             conflit_resolution=operation.conflit_resolution, exact_match=is_channel,
                             group_name_replacements=group_name_replacements,
+                            old_array_index=operation.old_array_index if is_channel else None,
+                            new_array_index=operation.new_array_index if is_channel else None,
                         )
                     else:
                         rig_updater.remove_action_curve_by_data_path(action, old_paths, exact_match=is_channel)

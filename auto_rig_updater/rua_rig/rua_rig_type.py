@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import dataclasses
-from typing import List, Union
+from typing import List, Optional, Union
 
 
 @dataclasses.dataclass(frozen=True)
@@ -11,6 +11,8 @@ class RigControllerReplaceOperation:
     old: List[str]
     new: str
     conflit_resolution: str
+    old_array_index: Optional[int] = None
+    new_array_index: Optional[int] = None
 
 
 @dataclasses.dataclass(frozen=True)

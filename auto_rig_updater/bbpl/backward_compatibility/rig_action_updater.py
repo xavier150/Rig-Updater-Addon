@@ -54,6 +54,7 @@ class RigActionUpdater:
         remove_if_already_exists: bool = False, show_debug: bool = False, *,
         conflit_resolution: Optional[str] = None, exact_match: bool = False,
         group_name_replacements: Optional[Dict[str, Tuple[str, str]]] = None,
+        old_array_index: Optional[int] = None, new_array_index: Optional[int] = None,
     ) -> None:
         """
         Update the data paths of FCurves in a given action by replacing old data paths with a new one.
@@ -67,6 +68,8 @@ class RigActionUpdater:
             conflit_resolution (str, optional): One of CONFLIT_RESOLUTIONS.
             exact_match (bool, optional): Match the entire data path instead of a substring.
             group_name_replacements (dict, optional): Map old bone data paths to their old and new group names.
+            old_array_index (int, optional): Restrict channel replacement to this F-Curve array index.
+            new_array_index (int, optional): Set the replacement F-Curve array index.
 
         Returns:
             None
@@ -75,10 +78,17 @@ class RigActionUpdater:
             conflit_resolution = "remove_old" if remove_if_already_exists else "keep_both"
         if conflit_resolution not in CONFLIT_RESOLUTIONS:
             raise ValueError(f"Unknown conflict resolution: {conflit_resolution!r}.")
+        if (old_array_index is None) != (new_array_index is None):
+            raise ValueError("old_array_index and new_array_index must be specified together.")
+        if old_array_index is not None and (
+            type(old_array_index) is not int or old_array_index < 0
+            or type(new_array_index) is not int or new_array_index < 0
+        ):
+            raise ValueError("F-Curve array indices must be non-negative integers.")
         for fcurves in self._fcurve_collections(action):
             self._update_fcurve_collection(
                 action, fcurves, old_data_paths, new_data_path, conflit_resolution, show_debug, exact_match,
-                group_name_replacements,
+                group_name_replacements, old_array_index, new_array_index,
             )
 
     def _update_fcurve_collection(
@@ -91,6 +101,8 @@ class RigActionUpdater:
         show_debug: bool,
         exact_match: bool,
         group_name_replacements: Optional[Dict[str, Tuple[str, str]]],
+        old_array_index: Optional[int],
+        new_array_index: Optional[int],
     ) -> None:
         cache_action_fcurves = [(fcurve, fcurve.as_pointer()) for fcurve in fcurves]
         # A conflicting destination can also be present later in the snapshot.
@@ -102,15 +114,21 @@ class RigActionUpdater:
             for old_data_path in old_data_paths:
                 current_target = action_fcurve.data_path
 
-                if (current_target == old_data_path if exact_match else old_data_path in current_target):
+                if (
+                    (current_target == old_data_path if exact_match else old_data_path in current_target)
+                    and (old_array_index is None or action_fcurve.array_index == old_array_index)
+                ):
                     # ---
                     if show_debug: 
                         print(f"{old_data_path} found in {current_target} for action {action.name}.")
 
                     new_target = current_target.replace(old_data_path, new_data_path)
-                    if new_target == current_target:
+                    target_array_index = (
+                        new_array_index if new_array_index is not None else action_fcurve.array_index
+                    )
+                    if new_target == current_target and target_array_index == action_fcurve.array_index:
                         continue
-                    existing = fcurves.find(new_target, index=action_fcurve.array_index)
+                    existing = fcurves.find(new_target, index=target_array_index)
                     if existing is not None and conflit_resolution == "remove_old":
                         fcurves.remove(action_fcurve)
                         self.remove_fcurve += 1
@@ -134,6 +152,7 @@ class RigActionUpdater:
                         if group is not None and group.name == group_replacement[0]:
                             group.name = group_replacement[1]
                     action_fcurve.data_path = new_target
+                    action_fcurve.array_index = target_array_index
                     if self.print_log or show_debug:
                         print(f'"{current_target}" updated to "{new_target}" in {action.name} action.')
                     self.update_fcurve += 1

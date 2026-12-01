@@ -37,15 +37,41 @@ def parse_action_searchs(value: object, location: str) -> List[str]:
     return searches
 
 
-def _parse_rig_operation(item: object, location: str) -> rua_rig_type.RigControllerReplaceOperation:
-    operation = rua_json_utils.require_dict(item, location, {"old", "new", "conflit_resolution"})
+def _parse_array_index(value: object, location: str) -> int:
+    if type(value) is not int or value < 0:
+        raise ValueError(f"{location}: expected a non-negative integer.")
+    return value
+
+
+def _parse_rig_operation(
+    item: object, location: str, allow_array_indices: bool,
+) -> rua_rig_type.RigControllerReplaceOperation:
+    required_keys = {"old", "new", "conflit_resolution"}
+    optional_keys = {"old_array_index", "new_array_index"} if allow_array_indices else set()
+    keys = set(item.keys()) if isinstance(item, dict) else required_keys
+    operation = rua_json_utils.require_dict(
+        item, location, required_keys | (keys & optional_keys),
+    )
     old_names = rua_json_utils.parse_old_names(operation["old"], f"{location}.old")
     new_name = rua_json_utils.parse_new_name(operation["new"], f"{location}.new")
     resolution = operation["conflit_resolution"]
     options = bbpl.backward_compatibility.rig_action_updater.CONFLIT_RESOLUTIONS
     if not isinstance(resolution, str) or resolution not in options:
         raise ValueError(f"{location}.conflit_resolution: expected one of {', '.join(options)}.")
-    return rua_rig_type.RigControllerReplaceOperation(old_names, new_name, resolution)
+    if ("old_array_index" in operation) != ("new_array_index" in operation):
+        raise ValueError(f"{location}: old_array_index and new_array_index must be specified together.")
+    old_array_index = None
+    new_array_index = None
+    if "old_array_index" in operation:
+        old_array_index = _parse_array_index(
+            operation["old_array_index"], f"{location}.old_array_index",
+        )
+        new_array_index = _parse_array_index(
+            operation["new_array_index"], f"{location}.new_array_index",
+        )
+    return rua_rig_type.RigControllerReplaceOperation(
+        old_names, new_name, resolution, old_array_index, new_array_index,
+    )
 
 
 def load_rig_controllers_backward_compatibility(filepath: str) -> rua_rig_type.RigControllersBackwardCompatibility:
@@ -78,7 +104,12 @@ def load_rig_controllers_backward_compatibility(filepath: str) -> rua_rig_type.R
             if key in ("replace_channel_operations", "replace_bone_operations"):
                 target = "channel" if key == "replace_channel_operations" else "bone"
                 sections.append(rua_rig_type.ReplaceSection(
-                    target, rua_json_utils.parse_replacements(value, f"{location}.{key}", _parse_rig_operation),
+                    target, rua_json_utils.parse_replacements(
+                        value, f"{location}.{key}",
+                        lambda operation, operation_location: _parse_rig_operation(
+                            operation, operation_location, target == "channel",
+                        ),
+                    ),
                 ))
             elif key in ("remove_channel_operations", "remove_bone_operations"):
                 target = "channel" if key == "remove_channel_operations" else "bone"
